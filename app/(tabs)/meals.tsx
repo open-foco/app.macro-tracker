@@ -67,6 +67,7 @@ interface MealSectionCardProps {
   onRename: (mealId: string) => void;
   onRemove: (mealId: string) => void;
   colors: ReturnType<typeof useColors>;
+  router?: any;
 }
 
 function MealSectionCard({
@@ -77,6 +78,7 @@ function MealSectionCard({
   onRemove,
   colors,
 }: MealSectionCardProps) {
+  const router = useRouter();
   const [expanded, setExpanded] = useState(true);
   const mealMacros = sumMacros(meal.entries);
 
@@ -182,13 +184,20 @@ function MealSectionCard({
               />
             ))
           )}
-          <View style={{ padding: 12 }}>
+          <View style={{ padding: 12, gap: 8 }}>
             <Pressable
               style={({ pressed }) => [s.addBtn, pressed && { opacity: 0.7 }]}
               onPress={() => onAddFood(meal.id)}
             >
               <IconSymbol name="plus" size={16} color={colors.primary} />
               <Text style={s.addBtnText}>Adicionar alimento</Text>
+            </Pressable>
+            <Pressable
+              style={({ pressed }) => [s.addBtn, { backgroundColor: colors.surface2 }, pressed && { opacity: 0.7 }]}
+              onPress={() => (router.push(`/text-input?mealId=${meal.id}`) as any)}
+            >
+              <IconSymbol name="doc.text" size={16} color={colors.primary} />
+              <Text style={[s.addBtnText, { color: colors.primary }]}>Por texto</Text>
             </Pressable>
           </View>
         </>

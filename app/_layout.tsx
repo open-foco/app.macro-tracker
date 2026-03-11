@@ -91,6 +91,8 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="oauth/callback" />
             <Stack.Screen name="food-search" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="text-input" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="barcode-scanner" options={{ presentation: 'modal' }} />
             <Stack.Screen name="favorites" options={{ presentation: 'modal' }} />
             <Stack.Screen name="saved-meals" options={{ presentation: 'modal' }} />
           </Stack>

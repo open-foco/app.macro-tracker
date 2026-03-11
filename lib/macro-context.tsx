@@ -47,8 +47,11 @@ interface MacroState {
   history: DayLog[];
   favorites: Food[];
   savedMeals: SavedMeal[];
+  manualFoods: Food[];
   settings: AppSettings;
   isLoaded: boolean;
+  // Undo stack for removed entries (last 5)
+  undoStack: Array<{ mealId: string; entry: FoodEntry }>;
 }
 
 const initialState: MacroState = {
@@ -61,8 +64,10 @@ const initialState: MacroState = {
   history: [],
   favorites: [],
   savedMeals: [],
+  manualFoods: [],
   settings: DEFAULT_SETTINGS,
   isLoaded: false,
+  undoStack: [],
 };
 
 // ============================================================
@@ -84,7 +89,11 @@ type Action =
   | { type: 'COPY_PREVIOUS_DAY' }
   | { type: 'RESET_TODAY'; payload?: { keepMeals?: boolean } }
   | { type: 'MARK_DAY_MANUAL'; payload: { date: string; onDiet: boolean } }
-  | { type: 'ARCHIVE_TODAY' };
+  | { type: 'ARCHIVE_TODAY' }
+  | { type: 'UNDO_REMOVE_ENTRY' }
+  | { type: 'CLEAR_UNDO_STACK' }
+  | { type: 'ADD_MANUAL_FOOD'; payload: Food }
+  | { type: 'REMOVE_MANUAL_FOOD'; payload: string };
 
 function recalcToday(today: DayLog): DayLog {
   return { ...today, totalMacros: sumMealsMacros(today.meals) };
@@ -111,12 +120,21 @@ function reducer(state: MacroState, action: Action): MacroState {
     }
 
     case 'REMOVE_FOOD_ENTRY': {
-      const meals = state.today.meals.map((m) =>
-        m.id === action.payload.mealId
-          ? { ...m, entries: m.entries.filter((e) => e.id !== action.payload.entryId) }
-          : m
-      );
-      return { ...state, today: recalcToday({ ...state.today, meals }) };
+      // Find the entry to save for undo
+      let removedEntry: FoodEntry | null = null;
+      const meals = state.today.meals.map((m) => {
+        if (m.id === action.payload.mealId) {
+          const entry = m.entries.find((e) => e.id === action.payload.entryId);
+          if (entry) removedEntry = entry;
+          return { ...m, entries: m.entries.filter((e) => e.id !== action.payload.entryId) };
+        }
+        return m;
+      });
+      // Add to undo stack (keep last 5)
+      const undoStack = removedEntry
+        ? [{ mealId: action.payload.mealId, entry: removedEntry }, ...state.undoStack].slice(0, 5)
+        : state.undoStack;
+      return { ...state, today: recalcToday({ ...state.today, meals }), undoStack };
     }
 
     case 'ADD_MEAL_SECTION': {
@@ -230,6 +248,31 @@ function reducer(state: MacroState, action: Action): MacroState {
       return { ...state, history };
     }
 
+    case 'UNDO_REMOVE_ENTRY': {
+      if (state.undoStack.length === 0) return state;
+      const [toRestore, ...restUndo] = state.undoStack;
+      const meals = state.today.meals.map((m) =>
+        m.id === toRestore.mealId
+          ? { ...m, entries: [...m.entries, toRestore.entry] }
+          : m
+      );
+      return { ...state, today: recalcToday({ ...state.today, meals }), undoStack: restUndo };
+    }
+
+    case 'CLEAR_UNDO_STACK': {
+      return { ...state, undoStack: [] };
+    }
+
+    case 'ADD_MANUAL_FOOD': {
+      const exists = state.manualFoods.some((f) => f.id === action.payload.id);
+      if (exists) return state;
+      return { ...state, manualFoods: [...state.manualFoods, action.payload] };
+    }
+
+    case 'REMOVE_MANUAL_FOOD': {
+      return { ...state, manualFoods: state.manualFoods.filter((f) => f.id !== action.payload) };
+    }
+
     default:
       return state;
   }
@@ -257,6 +300,11 @@ interface MacroContextValue {
   copyPreviousDay: () => void;
   markDayManual: (date: string, onDiet: boolean) => void;
   getAdherenceForDate: (date: string) => 'on-track' | 'off-track' | 'no-data' | 'manual';
+  undoRemoveEntry: () => void;
+  clearUndoStack: () => void;
+  canUndo: () => boolean;
+  addManualFood: (food: Food) => void;
+  removeManualFood: (foodId: string) => void;
 }
 
 const MacroContext = createContext<MacroContextValue | null>(null);
@@ -452,6 +500,26 @@ export function MacroProvider({ children }: { children: React.ReactNode }) {
     [state.today, state.history, state.goals, state.settings]
   );
 
+  const undoRemoveEntry = useCallback(() => {
+    dispatch({ type: 'UNDO_REMOVE_ENTRY' });
+  }, []);
+
+  const clearUndoStack = useCallback(() => {
+    dispatch({ type: 'CLEAR_UNDO_STACK' });
+  }, []);
+
+  const canUndo = useCallback(() => {
+    return state.undoStack.length > 0;
+  }, [state.undoStack]);
+
+  const addManualFood = useCallback((food: Food) => {
+    dispatch({ type: 'ADD_MANUAL_FOOD', payload: food });
+  }, []);
+
+  const removeManualFood = useCallback((foodId: string) => {
+    dispatch({ type: 'REMOVE_MANUAL_FOOD', payload: foodId });
+  }, []);
+
   const value: MacroContextValue = {
     state,
     dispatch,
@@ -470,6 +538,11 @@ export function MacroProvider({ children }: { children: React.ReactNode }) {
     copyPreviousDay,
     markDayManual,
     getAdherenceForDate,
+    undoRemoveEntry,
+    clearUndoStack,
+    canUndo,
+    addManualFood,
+    removeManualFood,
   };
 
   return <MacroContext.Provider value={value}>{children}</MacroContext.Provider>;

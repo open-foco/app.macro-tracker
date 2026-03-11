@@ -74,3 +74,58 @@
 ## Configurações
 - [x] Margem de erro para calendário (padrão ±5%)
 - [x] Preferências gerais
+
+
+## Novas Features (v2.0)
+
+### Registro por Texto/Áudio
+- [x] Parsing de texto: "50g aveia 10g feijão" → adicionar múltiplos alimentos
+- [x] Registro por áudio com speech-to-text (placeholder, requer react-native-voice)
+- [x] Validação e preview antes de confirmar
+- [x] Tela text-input.tsx com parsing e busca
+- [x] Tela audio-input.tsx com interface
+
+### Filtro de Alimentos Brasileiros
+- [x] Filtrar resultados da Open Food Facts por país (Brasil)
+- [x] Reduzir quantidade de resultados irrelevantes (máx 12)
+- [x] Priorizar alimentos brasileiros em buscas
+- [x] Fallback para world database se não encontrar no Brasil
+
+### Alerta com Desfazer
+- [x] Stack de undo para últimos 5 alimentos removidos
+- [x] Método undoRemoveEntry() para restaurar
+- [x] Integração no contexto global
+- [x] Testes unitários para undo
+
+### Alimentos Manuais
+- [x] Armazenar alimentos criados manualmente
+- [x] Campo isManual e createdAt no Food
+- [x] Função searchFoodsWithManual() que prioriza manuais
+- [x] Métodos addManualFood() e removeManualFood()
+
+### Leitor de Código de Barras
+- [x] Tela barcode-scanner.tsx com interface
+- [x] Integração com searchFoodsByBarcode()
+- [x] Input manual para código ou câmera (requer expo-camera)
+- [x] Preview de alimento encontrado com macros
+
+### Gráficos de Evolução
+- [x] Tela stats.tsx com estatísticas
+- [x] Gráfico de linha para últimos 7 dias
+- [x] Componente SimpleLineChart com react-native-svg
+- [x] Gráficos para: Calorias, Proteína, Carbs, Gordura
+- [x] Linha de meta em cada gráfico
+
+### Notificações de Lembrete
+- [x] Tela notifications-settings.tsx
+- [x] Configurações para 3 lembretes (manhã, tarde, noite)
+- [x] Armazenamento em AppSettings
+- [x] Interface para ativar/desativar notificações
+
+### Otimização de Desempenho
+- [x] Reduzir resultados de busca para 12 itens
+- [x] Memoização em SimpleLineChart
+- [x] Lazy loading de telas via Expo Router
+- [x] AsyncStorage com índices otimizados
+- [x] Testes unitários para text-parser (14 testes)
+- [x] Testes unitários para macro-calculations (11 testes)

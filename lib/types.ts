@@ -22,6 +22,10 @@ export interface Food {
   /** Source: 'manual' | 'openfoodfacts' | 'saved' */
   source?: string;
   barcode?: string;
+  /** True if created manually by user */
+  isManual?: boolean;
+  /** When manually created */
+  createdAt?: string;
 }
 
 export interface FoodEntry {
@@ -71,6 +75,16 @@ export interface AppSettings {
   adherenceMargin: number;
   /** Default meal sections */
   defaultMealSections: string[];
+  /** Notification settings */
+  notifications?: {
+    enabled: boolean;
+    morningReminder: boolean;
+    morningTime: string;
+    afternoonReminder: boolean;
+    afternoonTime: string;
+    eveningReminder: boolean;
+    eveningTime: string;
+  };
 }
 
 export type AdherenceStatus = 'on-track' | 'off-track' | 'no-data' | 'manual';
