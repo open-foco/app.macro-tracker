@@ -183,3 +183,7 @@ Tab Bar
 ├── 📅 Histórico  — Calendário e lista de dias anteriores
 └── ⚙️  Mais       — Metas, Favoritos, Refeições Salvas, Configurações
 ```
+
+## 📄 Licença
+
+Distribuído sob a licença MIT. Veja [LICENSE](./LICENSE) para mais informações.
