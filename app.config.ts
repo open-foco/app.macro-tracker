@@ -93,6 +93,14 @@ const config: ExpoConfig = {
       },
     ],
     [
+      "expo-speech-recognition",
+      {
+        microphonePermission: "Allow $(PRODUCT_NAME) to use the microphone to log foods by voice.",
+        speechRecognitionPermission:
+          "Allow $(PRODUCT_NAME) to use speech recognition to log foods by voice.",
+      },
+    ],
+    [
       "expo-video",
       {
         supportsBackgroundPlayback: true,

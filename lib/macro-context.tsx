@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useReducer,
   useRef,
 } from 'react';
@@ -477,12 +478,14 @@ export function MacroProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: 'MARK_DAY_MANUAL', payload: { date, onDiet } });
   }, []);
 
+  const historyByDate = useMemo(
+    () => new Map(state.history.map((d) => [d.date, d])),
+    [state.history]
+  );
+
   const getAdherenceForDate = useCallback(
     (date: string): 'on-track' | 'off-track' | 'no-data' | 'manual' => {
-      const dayLog =
-        date === state.today.date
-          ? state.today
-          : state.history.find((d) => d.date === date);
+      const dayLog = date === state.today.date ? state.today : historyByDate.get(date);
 
       if (!dayLog) return 'no-data';
       if (dayLog.manuallyMarked) return 'manual';
@@ -497,7 +500,7 @@ export function MacroProvider({ children }: { children: React.ReactNode }) {
 
       return totalCal >= lower && totalCal <= upper ? 'on-track' : 'off-track';
     },
-    [state.today, state.history, state.goals, state.settings]
+    [state.today, historyByDate, state.goals, state.settings]
   );
 
   const undoRemoveEntry = useCallback(() => {
@@ -520,30 +523,55 @@ export function MacroProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: 'REMOVE_MANUAL_FOOD', payload: foodId });
   }, []);
 
-  const value: MacroContextValue = {
-    state,
-    dispatch,
-    addFoodEntry,
-    removeFoodEntry,
-    setGoals,
-    setSettings,
-    toggleFavorite,
-    isFavorite,
-    addSavedMeal,
-    removeSavedMeal,
-    applySavedMeal,
-    addMealSection,
-    renameMealSection,
-    removeMealSection,
-    copyPreviousDay,
-    markDayManual,
-    getAdherenceForDate,
-    undoRemoveEntry,
-    clearUndoStack,
-    canUndo,
-    addManualFood,
-    removeManualFood,
-  };
+  const value: MacroContextValue = useMemo(
+    () => ({
+      state,
+      dispatch,
+      addFoodEntry,
+      removeFoodEntry,
+      setGoals,
+      setSettings,
+      toggleFavorite,
+      isFavorite,
+      addSavedMeal,
+      removeSavedMeal,
+      applySavedMeal,
+      addMealSection,
+      renameMealSection,
+      removeMealSection,
+      copyPreviousDay,
+      markDayManual,
+      getAdherenceForDate,
+      undoRemoveEntry,
+      clearUndoStack,
+      canUndo,
+      addManualFood,
+      removeManualFood,
+    }),
+    [
+      state,
+      addFoodEntry,
+      removeFoodEntry,
+      setGoals,
+      setSettings,
+      toggleFavorite,
+      isFavorite,
+      addSavedMeal,
+      removeSavedMeal,
+      applySavedMeal,
+      addMealSection,
+      renameMealSection,
+      removeMealSection,
+      copyPreviousDay,
+      markDayManual,
+      getAdherenceForDate,
+      undoRemoveEntry,
+      clearUndoStack,
+      canUndo,
+      addManualFood,
+      removeManualFood,
+    ]
+  );
 
   return <MacroContext.Provider value={value}>{children}</MacroContext.Provider>;
 }

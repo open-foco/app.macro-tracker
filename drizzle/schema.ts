@@ -1,3 +1,5 @@
+// NOTE: unused template boilerplate — see TODO.md (Arquitetura) for the
+// decision to delete or promote this into the real future backend.
 import { int, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
 
 /**

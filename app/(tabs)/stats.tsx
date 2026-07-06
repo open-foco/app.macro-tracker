@@ -24,7 +24,7 @@ interface DataPoint {
   fat: number;
 }
 
-function SimpleLineChart({
+const SimpleLineChart = React.memo(function SimpleLineChart({
   data,
   dataKey,
   color,
@@ -35,7 +35,25 @@ function SimpleLineChart({
   color: string;
   goalValue: number;
 }) {
-  if (data.length === 0) {
+  const chart = useMemo(() => {
+    if (data.length === 0) return null;
+
+    const values = data.map((d) => d[dataKey] as number);
+    const maxValue = Math.max(...values, goalValue) * 1.1;
+
+    const scaleX = (index: number) =>
+      PADDING + (index / (data.length - 1 || 1)) * (CHART_WIDTH - 2 * PADDING);
+    const scaleY = (value: number) =>
+      CHART_HEIGHT - PADDING - (value / maxValue) * (CHART_HEIGHT - 2 * PADDING);
+
+    const points = data.map((d, i) => `${scaleX(i)},${scaleY(d[dataKey] as number)}`).join(' ');
+    const goalY = scaleY(goalValue);
+    const circles = data.map((d, i) => ({ x: scaleX(i), y: scaleY(d[dataKey] as number) }));
+
+    return { points, goalY, circles };
+  }, [data, dataKey, goalValue]);
+
+  if (!chart) {
     return (
       <View style={{ height: CHART_HEIGHT, justifyContent: 'center', alignItems: 'center' }}>
         <Text style={{ color: '#999', fontSize: 14 }}>Sem dados</Text>
@@ -43,22 +61,7 @@ function SimpleLineChart({
     );
   }
 
-  // Find min/max for scaling
-  const values = data.map((d) => d[dataKey] as number);
-  const maxValue = Math.max(...values, goalValue) * 1.1;
-  const minValue = 0;
-
-  // Scale functions
-  const scaleX = (index: number) => PADDING + (index / (data.length - 1 || 1)) * (CHART_WIDTH - 2 * PADDING);
-  const scaleY = (value: number) => CHART_HEIGHT - PADDING - (value / maxValue) * (CHART_HEIGHT - 2 * PADDING);
-
-  // Build polyline points
-  const points = data
-    .map((d, i) => `${scaleX(i)},${scaleY(d[dataKey] as number)}`)
-    .join(' ');
-
-  // Goal line Y position
-  const goalY = scaleY(goalValue);
+  const { points, goalY, circles } = chart;
 
   return (
     <Svg width={CHART_WIDTH} height={CHART_HEIGHT}>
@@ -82,18 +85,12 @@ function SimpleLineChart({
       />
 
       {/* Data points */}
-      {data.map((d, i) => (
-        <Circle
-          key={i}
-          cx={scaleX(i)}
-          cy={scaleY(d[dataKey] as number)}
-          r="3"
-          fill={color}
-        />
+      {circles.map((c, i) => (
+        <Circle key={i} cx={c.x} cy={c.y} r="3" fill={color} />
       ))}
 
       {/* Y-axis labels */}
-      <SvgText x={PADDING - 20} y={scaleY(goalValue) + 4} fontSize="10" fill="#999">
+      <SvgText x={PADDING - 20} y={goalY + 4} fontSize="10" fill="#999">
         {Math.round(goalValue)}
       </SvgText>
       <SvgText x={PADDING - 20} y={CHART_HEIGHT - PADDING + 12} fontSize="10" fill="#999">
@@ -101,7 +98,7 @@ function SimpleLineChart({
       </SvgText>
     </Svg>
   );
-}
+});
 
 export default function StatsScreen() {
   const colors = useColors();

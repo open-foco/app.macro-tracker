@@ -1,8 +1,23 @@
 import { Food, generateId } from './types';
+import { CONFIG } from './config';
+import { searchTacoFoods } from './taco-foods';
 
 // Use Brazil-specific endpoint for better results
-const OFF_BASE = 'https://br.openfoodfacts.org';
-const OFF_WORLD = 'https://world.openfoodfacts.org';
+const OFF_BASE = CONFIG.openFoodFacts.base;
+const OFF_WORLD = CONFIG.openFoodFacts.world;
+
+// ─── Cache ────────────────────────────────────────────────────────────────────
+const searchCache = new Map<string, Food[]>();
+const CACHE_MAX_SIZE = 100;
+
+function cacheSet(key: string, value: Food[]) {
+  if (searchCache.size >= CACHE_MAX_SIZE) {
+    // Remove oldest entry
+    const firstKey = searchCache.keys().next().value;
+    if (firstKey !== undefined) searchCache.delete(firstKey);
+  }
+  searchCache.set(key, value);
+}
 
 interface OFFProduct {
   id: string;
@@ -18,6 +33,7 @@ interface OFFProduct {
   serving_size?: string;
   serving_quantity?: number;
   code?: string;
+  countries_tags?: string[];
 }
 
 function parseOFFProduct(p: OFFProduct): Food | null {
@@ -54,52 +70,119 @@ function parseOFFProduct(p: OFFProduct): Food | null {
  * Search foods from Open Food Facts + manual foods
  * Manual foods are prioritized and marked with a tag
  */
-export async function searchFoodsWithManual(query: string, manualFoods: Food[], page = 1): Promise<Food[]> {
+export async function searchFoodsWithManual(
+  query: string,
+  manualFoods: Food[],
+  page = 1
+): Promise<Food[]> {
   if (!query.trim()) return [];
 
-  // First, search manual foods
   const queryLower = query.toLowerCase();
-  const manualResults = manualFoods.filter(f =>
-    f.name.toLowerCase().includes(queryLower)
-  ).slice(0, 5);
+  const manualResults = manualFoods
+    .filter((f) => f.name.toLowerCase().includes(queryLower))
+    .slice(0, 5);
 
-  // Then search OFF
   const offResults = await searchFoods(query, page);
-
-  // Combine: manual first, then OFF
   return [...manualResults, ...offResults].slice(0, 12);
 }
 
-export async function searchFoods(query: string, page = 1): Promise<Food[]> {
-  if (!query.trim()) return [];
+// ─── Request throttling ──────────────────────────────────────────────────────
+// OFF rate-limits bursts of concurrent requests (returns HTTP 503). Serialize
+// all search requests with a small gap between them instead of firing them
+// all at once (e.g. when parsing several foods from one audio/text entry).
+let requestQueue: Promise<void> = Promise.resolve();
+const MIN_GAP_MS = 350;
 
-  try {
-    // First try Brazil-specific database
-    const url = `${OFF_BASE}/cgi/search.pl?search_terms=${encodeURIComponent(query)}&search_simple=1&action=process&json=1&page=${page}&page_size=15&fields=id,code,product_name,brands,nutriments,serving_size,serving_quantity,countries&lc=pt`;
+function enqueue<T>(task: () => Promise<T>): Promise<T> {
+  const result = requestQueue.then(task, task);
+  requestQueue = result.then(
+    () => new Promise<void>((resolve) => setTimeout(resolve, MIN_GAP_MS)),
+    () => new Promise<void>((resolve) => setTimeout(resolve, MIN_GAP_MS))
+  );
+  return result;
+}
 
-    const response = await fetch(url, {
+async function fetchSearchResults(trimmed: string, page: number): Promise<Food[]> {
+  const url =
+    `${OFF_BASE}/cgi/search.pl` +
+    `?search_terms=${encodeURIComponent(trimmed)}` +
+    `&search_simple=1&action=process&json=1` +
+    `&page=${page}&page_size=15` +
+    `&fields=code,product_name,brands,nutriments,serving_size,serving_quantity,countries_tags` +
+    `&lc=pt`;
+
+  let response = await fetch(url, {
+    headers: { 'User-Agent': 'MacroTracker/1.0 (mobile app)' },
+  });
+
+  if ((response.status === 503 || response.status === 429)) {
+    // OFF is rate-limiting us — back off once and retry before giving up.
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    response = await fetch(url, {
       headers: { 'User-Agent': 'MacroTracker/1.0 (mobile app)' },
     });
+  }
 
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
-    let data = await response.json();
-    let products: OFFProduct[] = data.products ?? [];
+  const data = await response.json();
+  const products: OFFProduct[] = data.products ?? [];
 
-    // Filter by Brazil if not enough results
-    const brazilianProducts = products.filter(p => {
-      const countries = (p as any).countries_tags || '';
-      return countries.includes('br') || countries.includes('brazil');
-    });
+  // Prioritize Brazilian products; fall back to full set if none match
+  const brazilianProducts = products.filter((p) =>
+    p.countries_tags?.some((c) => c.includes('brazil') || c.includes(':br'))
+  );
+  const filtered = brazilianProducts.length > 0 ? brazilianProducts : products;
 
-    // If we have Brazilian results, use them; otherwise return all
-    const filtered = brazilianProducts.length > 0 ? brazilianProducts : products;
+  const results = filtered
+    .map(parseOFFProduct)
+    .filter((f): f is Food => f !== null)
+    .slice(0, 12);
 
-    return filtered
-      .map(parseOFFProduct)
-      .filter((f): f is Food => f !== null)
-      .slice(0, 12); // Reduce to 12 for better performance
-  } catch (e) {
+  console.log(
+    `[food-api] "${trimmed}" -> ${products.length} produtos OFF, ${results.length} com dados nutricionais. Top:`,
+    results.slice(0, 3).map((f) => `${f.name} (${f.per100g.calories}kcal/100g)`)
+  );
+
+  return results;
+}
+
+export async function searchFoods(query: string, page = 1): Promise<Food[]> {
+  const trimmed = query.trim();
+
+  // Minimum 3 characters to avoid noisy/slow results
+  if (trimmed.length < 3) return [];
+
+  const cacheKey = `${trimmed.toLowerCase()}-${page}`;
+
+  // Return cached result immediately if available
+  if (searchCache.has(cacheKey)) {
+    return searchCache.get(cacheKey)!;
+  }
+
+  // Generic/home-cooked foods (arroz, batata, carne moída...) match much
+  // better against the local TACO table than Open Food Facts, whose index is
+  // full of unrelated branded/packaged products for the same words. Only
+  // fall back to OFF (page 1) when nothing in TACO matches.
+  if (page === 1) {
+    const tacoResults = searchTacoFoods(trimmed);
+    if (tacoResults.length > 0) {
+      console.log(
+        `[food-api] "${trimmed}" -> TACO (${tacoResults.length} match). Top:`,
+        tacoResults.slice(0, 3).map((f) => `${f.name} (${f.per100g.calories}kcal/100g)`)
+      );
+      cacheSet(cacheKey, tacoResults);
+      return tacoResults;
+    }
+  }
+
+  try {
+    const results = await enqueue(() => fetchSearchResults(trimmed, page));
+    cacheSet(cacheKey, results);
+    return results;
+  } catch (e: any) {
+    // Ignore abort errors — they are intentional
+    if (e?.name === 'AbortError') return [];
     console.warn('Food search error:', e);
     return [];
   }

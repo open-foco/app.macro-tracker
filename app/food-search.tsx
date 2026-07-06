@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -20,6 +20,16 @@ import { useColors } from '@/hooks/use-colors';
 import { Food, generateId, calculateMacros } from '@/lib/types';
 import { searchFoods } from '@/lib/food-api';
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { FoodUnit, convertToGrams, formatUnit, parseTextFoodEntries } from '@/lib/text-parser';
+import { useSpeechToText } from '@/lib/use-speech-to-text';
+import { useFoodReview } from '@/lib/use-food-review';
+import { FoodReviewList } from '@/components/food-review-list';
+
+const UNIT_OPTIONS: FoodUnit[] = ['g', 'un', 'colher-sopa', 'colher-cha', 'xicara'];
+
+const OFF_BASE = 'https://br.openfoodfacts.org';
+const DEBOUNCE_MS = 700;
+const MIN_QUERY_LENGTH = 3;
 
 interface FoodResultCardProps {
   food: Food;
@@ -29,7 +39,13 @@ interface FoodResultCardProps {
   colors: ReturnType<typeof useColors>;
 }
 
-function FoodResultCard({ food, onSelect, isFavorite, onToggleFavorite, colors }: FoodResultCardProps) {
+function FoodResultCard({
+  food,
+  onSelect,
+  isFavorite,
+  onToggleFavorite,
+  colors,
+}: FoodResultCardProps) {
   const s = StyleSheet.create({
     card: {
       backgroundColor: colors.surface,
@@ -60,7 +76,9 @@ function FoodResultCard({ food, onSelect, isFavorite, onToggleFavorite, colors }
       onPress={() => onSelect(food)}
     >
       <View style={s.info}>
-        <Text style={s.name} numberOfLines={2}>{food.name}</Text>
+        <Text style={s.name} numberOfLines={2}>
+          {food.name}
+        </Text>
         {food.brand && <Text style={s.brand}>{food.brand}</Text>}
         <Text style={s.macros}>
           P: {food.per100g.protein}g · C: {food.per100g.carbs}g · G: {food.per100g.fat}g (por 100g)
@@ -95,10 +113,12 @@ export default function FoodSearchScreen() {
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState<'search' | 'favorites' | 'manual'>('search');
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const review = useFoodReview();
 
   // Quantity modal
   const [selectedFood, setSelectedFood] = useState<Food | null>(null);
   const [quantity, setQuantity] = useState('100');
+  const [quantityUnit, setQuantityUnit] = useState<FoodUnit>('g');
   const [showQuantityModal, setShowQuantityModal] = useState(false);
 
   // Manual add form
@@ -109,6 +129,11 @@ export default function FoodSearchScreen() {
     carbs: '',
     fat: '',
   });
+
+  // Prefetch: warm up the connection as soon as the screen mounts
+  useEffect(() => {
+    fetch(`${OFF_BASE}/cgi/search.pl`, { method: 'HEAD' }).catch(() => {});
+  }, []);
 
   const styles = StyleSheet.create({
     container: { flex: 1 },
@@ -163,7 +188,12 @@ export default function FoodSearchScreen() {
       paddingHorizontal: 32,
     },
     emptyText: { fontSize: 15, color: colors.muted, textAlign: 'center', marginTop: 12 },
-    emptySubtext: { fontSize: 13, color: colors.muted + '88', textAlign: 'center', marginTop: 8 },
+    emptySubtext: {
+      fontSize: 13,
+      color: colors.muted + '88',
+      textAlign: 'center',
+      marginTop: 8,
+    },
     manualContainer: { paddingHorizontal: 16 },
     inputRow: { marginBottom: 14 },
     inputLabel: {
@@ -254,6 +284,18 @@ export default function FoodSearchScreen() {
       marginTop: 8,
     },
     cancelBtnText: { fontSize: 15, color: colors.muted },
+    unitRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
+    unitChip: {
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      borderRadius: 10,
+      backgroundColor: colors.surface2,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    unitChipActive: { backgroundColor: colors.primary + '33', borderColor: colors.primary },
+    unitChipText: { fontSize: 13, fontWeight: '600', color: colors.foreground },
+    gramsHint: { fontSize: 12, color: colors.muted, textAlign: 'center', marginTop: -8, marginBottom: 16 },
     quickQtyRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
     quickQtyBtn: {
       flex: 1,
@@ -265,37 +307,94 @@ export default function FoodSearchScreen() {
       borderColor: colors.border,
     },
     quickQtyText: { fontSize: 14, fontWeight: '600', color: colors.foreground },
+    hintText: {
+      fontSize: 12,
+      color: colors.muted + '99',
+      textAlign: 'center',
+      marginTop: 4,
+      marginBottom: 4,
+    },
   });
 
   const handleSearch = useCallback((text: string) => {
     setQuery(text);
+
     if (searchTimer.current) clearTimeout(searchTimer.current);
-    if (!text.trim()) {
+
+    if (text.trim().length < MIN_QUERY_LENGTH) {
       setResults([]);
+      review.reset();
       return;
     }
+
     searchTimer.current = setTimeout(async () => {
+      // More than one food parsed out of the text ("50g aveia 10g feijão")
+      // means the user is registering a sequence — switch to the review-list
+      // flow instead of treating the whole string as one search query.
+      if (parseTextFoodEntries(text).length > 1) {
+        setResults([]);
+        await review.parseAndSearch(text);
+        return;
+      }
+
+      review.reset();
       setLoading(true);
       const foods = await searchFoods(text);
       setResults(foods);
       setLoading(false);
-    }, 500);
+    }, DEBOUNCE_MS);
   }, []);
 
-  const handleSelectFood = (food: Food) => {
+  const handleAddSequence = () => {
+    if (!mealId) return;
+
+    let count = 0;
+    review.selectedFoods.forEach((food, key) => {
+      const [indexStr] = key.split('-');
+      const index = parseInt(indexStr);
+      const entry = review.parsedEntries[index];
+      if (entry) {
+        const grams = convertToGrams(entry.quantity, entry.unit, food.name);
+        addFoodEntry(mealId, food, grams);
+        count++;
+      }
+    });
+
+    Alert.alert('Sucesso', `${count} alimento(s) adicionado(s)`);
+    setQuery('');
+    review.reset();
+    router.back();
+  };
+
+  const textBeforeListening = useRef('');
+  const { isListening, startListening, stopListening } = useSpeechToText((transcript) => {
+    const base = textBeforeListening.current;
+    handleSearch(base ? `${base} ${transcript}` : transcript);
+  });
+
+  const handleStartListening = () => {
+    textBeforeListening.current = query.trim();
+    startListening();
+  };
+
+  const handleSelectFood = (food: Food, prefill?: { quantity: number; unit: FoodUnit }) => {
     setSelectedFood(food);
-    setQuantity('100');
+    setQuantity(String(prefill?.quantity ?? 100));
+    setQuantityUnit(prefill?.unit ?? 'g');
     setShowQuantityModal(true);
   };
 
+  const gramsForInput = (food: Food | null, qty: string, unit: FoodUnit) =>
+    food ? convertToGrams(Number(qty) || 0, unit, food.name) : 0;
+
   const handleConfirmAdd = () => {
     if (!selectedFood || !mealId) return;
-    const qty = Number(quantity);
-    if (!qty || qty <= 0) {
-      Alert.alert('Quantidade inválida', 'Informe uma quantidade válida em gramas.');
+    const grams = gramsForInput(selectedFood, quantity, quantityUnit);
+    if (!grams || grams <= 0) {
+      Alert.alert('Quantidade inválida', 'Informe uma quantidade válida.');
       return;
     }
-    addFoodEntry(mealId, selectedFood, qty);
+    addFoodEntry(mealId, selectedFood, grams);
     setShowQuantityModal(false);
     setSelectedFood(null);
     router.back();
@@ -320,9 +419,8 @@ export default function FoodSearchScreen() {
     handleSelectFood(food);
   };
 
-  const previewMacros = selectedFood && quantity
-    ? calculateMacros(selectedFood, Number(quantity) || 0)
-    : null;
+  const previewGrams = gramsForInput(selectedFood, quantity, quantityUnit);
+  const previewMacros = selectedFood ? calculateMacros(selectedFood, previewGrams) : null;
 
   const renderContent = () => {
     if (tab === 'favorites') {
@@ -331,7 +429,9 @@ export default function FoodSearchScreen() {
           <View style={styles.emptyContainer}>
             <IconSymbol name="star" size={48} color={colors.muted} />
             <Text style={styles.emptyText}>Nenhum favorito ainda</Text>
-            <Text style={styles.emptySubtext}>Toque na estrela ao lado de um alimento para salvá-lo como favorito.</Text>
+            <Text style={styles.emptySubtext}>
+              Toque na estrela ao lado de um alimento para salvá-lo como favorito.
+            </Text>
           </View>
         );
       }
@@ -378,7 +478,9 @@ export default function FoodSearchScreen() {
               { key: 'fat', label: 'Gordura', unit: 'g', color: colors.fat },
             ].map(({ key, label, unit, color }) => (
               <View key={key} style={styles.inputRow}>
-                <Text style={[styles.inputLabel, { color }]}>{label} ({unit}/100g)</Text>
+                <Text style={[styles.inputLabel, { color }]}>
+                  {label} ({unit}/100g)
+                </Text>
                 <TextInput
                   style={styles.input}
                   placeholder="0"
@@ -415,44 +517,98 @@ export default function FoodSearchScreen() {
             returnKeyType="search"
             autoFocus
           />
-          {loading && <ActivityIndicator size="small" color={colors.primary} />}
-          {query.length > 0 && !loading && (
-            <Pressable onPress={() => { setQuery(''); setResults([]); }}>
+          {(loading || review.isSearching) && (
+            <ActivityIndicator size="small" color={colors.primary} />
+          )}
+          {query.length > 0 && !loading && !review.isSearching && (
+            <Pressable onPress={() => { setQuery(''); setResults([]); review.reset(); }}>
               <IconSymbol name="xmark.circle.fill" size={20} color={colors.muted} />
             </Pressable>
           )}
+          <Pressable onPress={isListening ? stopListening : handleStartListening}>
+            <IconSymbol
+              name={isListening ? 'mic.slash.fill' : 'mic.fill'}
+              size={20}
+              color={isListening ? colors.error : colors.primary}
+            />
+          </Pressable>
         </View>
 
-        {results.length === 0 && !loading && query.length > 0 && (
-          <View style={styles.emptyContainer}>
-            <IconSymbol name="magnifyingglass" size={40} color={colors.muted} />
-            <Text style={styles.emptyText}>Nenhum resultado encontrado</Text>
-            <Text style={styles.emptySubtext}>Tente outro nome ou adicione manualmente.</Text>
-          </View>
+        {/* Min-chars hint */}
+        {query.length > 0 && query.trim().length < MIN_QUERY_LENGTH && (
+          <Text style={styles.hintText}>
+            Digite ao menos {MIN_QUERY_LENGTH} letras para buscar
+          </Text>
         )}
 
-        {results.length === 0 && !loading && query.length === 0 && (
-          <View style={styles.emptyContainer}>
-            <IconSymbol name="magnifyingglass" size={40} color={colors.muted} />
-            <Text style={styles.emptyText}>Busque um alimento</Text>
-            <Text style={styles.emptySubtext}>Digite o nome do alimento para buscar na base de dados Open Food Facts.</Text>
-          </View>
-        )}
-
-        <FlatList
-          data={results}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.listContainer}
-          renderItem={({ item }) => (
-            <FoodResultCard
-              food={item}
-              onSelect={handleSelectFood}
-              isFavorite={isFavorite(item.id)}
-              onToggleFavorite={toggleFavorite}
-              colors={colors}
+        {review.parsedEntries.length > 0 ? (
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.listContainer}>
+            <Text style={styles.hintText}>
+              {review.parsedEntries.length} alimento(s) reconhecido(s) — confira e selecione
+            </Text>
+            <FoodReviewList
+              entries={review.parsedEntries}
+              selectedFoods={review.selectedFoods}
+              pickerIndex={review.pickerIndex}
+              onSelectFood={review.handleSelectFood}
+              onOpenPicker={review.setPickerIndex}
+              onClosePicker={() => review.setPickerIndex(null)}
+              onPickCandidate={review.handlePickCandidate}
+              onToggleSelectAll={review.handleToggleSelectAll}
+              allSelected={review.allSelected}
             />
-          )}
-        />
+            {review.selectedFoods.size > 0 && (
+              <Pressable
+                style={({ pressed }) => [styles.addManualBtn, pressed && { opacity: 0.85 }]}
+                onPress={handleAddSequence}
+              >
+                <Text style={styles.addManualBtnText}>
+                  Adicionar {review.selectedFoods.size} alimento(s)
+                </Text>
+              </Pressable>
+            )}
+          </ScrollView>
+        ) : (
+          <>
+            {results.length === 0 && !loading && query.trim().length >= MIN_QUERY_LENGTH && (
+              <View style={styles.emptyContainer}>
+                <IconSymbol name="magnifyingglass" size={40} color={colors.muted} />
+                <Text style={styles.emptyText}>Nenhum resultado encontrado</Text>
+                <Text style={styles.emptySubtext}>Tente outro nome ou adicione manualmente.</Text>
+              </View>
+            )}
+
+            {results.length === 0 && !loading && query.length === 0 && (
+              <View style={styles.emptyContainer}>
+                <IconSymbol name="magnifyingglass" size={40} color={colors.muted} />
+                <Text style={styles.emptyText}>Busque um alimento</Text>
+                <Text style={styles.emptySubtext}>
+                  Digite o nome do alimento, ou vários de uma vez ("50g aveia 10g feijão").
+                </Text>
+              </View>
+            )}
+
+            <FlatList
+              data={results}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={styles.listContainer}
+              renderItem={({ item }) => (
+                <FoodResultCard
+                  food={item}
+                  onSelect={(food) => {
+                    // Pre-fill the quantity from whatever the user typed in the
+                    // search box (e.g. "4 ovos" -> 4 un instead of always 100g).
+                    const parsed = parseTextFoodEntries(query)[0];
+                    handleSelectFood(food, parsed ? { quantity: parsed.quantity, unit: parsed.unit } : undefined);
+                  }}
+                  isFavorite={isFavorite(item.id)}
+                  onToggleFavorite={toggleFavorite}
+                  colors={colors}
+                />
+              )}
+            />
+          </>
+        )}
       </>
     );
   };
@@ -512,24 +668,42 @@ export default function FoodSearchScreen() {
           <Pressable style={{ flex: 1 }} onPress={() => setShowQuantityModal(false)} />
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>{selectedFood?.name}</Text>
-            <Text style={styles.modalSub}>Informe a quantidade em gramas</Text>
+            <Text style={styles.modalSub}>Informe a quantidade</Text>
 
-            {/* Quick qty buttons */}
-            <View style={styles.quickQtyRow}>
-              {['50', '100', '150', '200'].map((q) => (
+            {/* Unit selector */}
+            <View style={styles.unitRow}>
+              {UNIT_OPTIONS.map((u) => (
                 <Pressable
-                  key={q}
-                  style={({ pressed }) => [
-                    styles.quickQtyBtn,
-                    quantity === q && { backgroundColor: colors.primary + '33', borderColor: colors.primary },
-                    pressed && { opacity: 0.7 },
-                  ]}
-                  onPress={() => setQuantity(q)}
+                  key={u}
+                  style={[styles.unitChip, quantityUnit === u && styles.unitChipActive]}
+                  onPress={() => setQuantityUnit(u)}
                 >
-                  <Text style={styles.quickQtyText}>{q}g</Text>
+                  <Text style={styles.unitChipText}>{formatUnit(u)}</Text>
                 </Pressable>
               ))}
             </View>
+
+            {/* Quick qty buttons (grams only) */}
+            {quantityUnit === 'g' && (
+              <View style={styles.quickQtyRow}>
+                {['50', '100', '150', '200'].map((q) => (
+                  <Pressable
+                    key={q}
+                    style={({ pressed }) => [
+                      styles.quickQtyBtn,
+                      quantity === q && {
+                        backgroundColor: colors.primary + '33',
+                        borderColor: colors.primary,
+                      },
+                      pressed && { opacity: 0.7 },
+                    ]}
+                    onPress={() => setQuantity(q)}
+                  >
+                    <Text style={styles.quickQtyText}>{q}g</Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
 
             <View style={styles.qtyRow}>
               <TextInput
@@ -542,20 +716,44 @@ export default function FoodSearchScreen() {
                 selectTextOnFocus
               />
               <View style={styles.qtyUnit}>
-                <Text style={styles.qtyUnitText}>g</Text>
+                <Text style={styles.qtyUnitText}>{quantityUnit === 'g' ? 'g' : formatUnit(quantityUnit)}</Text>
               </View>
             </View>
+
+            {quantityUnit !== 'g' && (
+              <Text style={styles.gramsHint}>≈ {Math.round(previewGrams)}g</Text>
+            )}
 
             {/* Preview */}
             {previewMacros && (
               <View style={styles.previewCard}>
-                <Text style={styles.previewTitle}>Macros para {quantity}g</Text>
+                <Text style={styles.previewTitle}>Macros para {Math.round(previewGrams)}g</Text>
                 <View style={styles.previewRow}>
                   {[
-                    { label: 'Calorias', value: Math.round(previewMacros.calories), unit: 'kcal', color: colors.accent },
-                    { label: 'Proteína', value: Math.round(previewMacros.protein * 10) / 10, unit: 'g', color: colors.protein },
-                    { label: 'Carbs', value: Math.round(previewMacros.carbs * 10) / 10, unit: 'g', color: colors.carbs },
-                    { label: 'Gordura', value: Math.round(previewMacros.fat * 10) / 10, unit: 'g', color: colors.fat },
+                    {
+                      label: 'Calorias',
+                      value: Math.round(previewMacros.calories),
+                      unit: 'kcal',
+                      color: colors.accent,
+                    },
+                    {
+                      label: 'Proteína',
+                      value: Math.round(previewMacros.protein * 10) / 10,
+                      unit: 'g',
+                      color: colors.protein,
+                    },
+                    {
+                      label: 'Carbs',
+                      value: Math.round(previewMacros.carbs * 10) / 10,
+                      unit: 'g',
+                      color: colors.carbs,
+                    },
+                    {
+                      label: 'Gordura',
+                      value: Math.round(previewMacros.fat * 10) / 10,
+                      unit: 'g',
+                      color: colors.fat,
+                    },
                   ].map(({ label, value, unit, color }) => (
                     <View key={label} style={styles.previewItem}>
                       <Text style={[styles.previewValue, { color }]}>{value}</Text>

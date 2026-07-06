@@ -1,3 +1,6 @@
+// NOTE: server/, drizzle/ and shared/_core are template boilerplate, not
+// wired into the app (which is local-first via AsyncStorage). Decision to
+// delete or promote this into the real future backend is tracked in TODO.md.
 import { COOKIE_NAME } from "../shared/const.js";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";

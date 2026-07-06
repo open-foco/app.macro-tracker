@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -18,27 +18,37 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 
 interface FoodEntryRowProps {
   entry: FoodEntry;
-  onRemove: () => void;
+  mealId: string;
+  onRemove: (mealId: string, entryId: string) => void;
   colors: ReturnType<typeof useColors>;
 }
 
-function FoodEntryRow({ entry, onRemove, colors }: FoodEntryRowProps) {
-  const s = StyleSheet.create({
-    row: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingVertical: 10,
-      paddingHorizontal: 14,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.border,
-    },
-    info: { flex: 1 },
-    name: { fontSize: 14, fontWeight: '600', color: colors.foreground },
-    macros: { fontSize: 12, color: colors.muted, marginTop: 2 },
-    qty: { fontSize: 13, color: colors.muted, marginRight: 12 },
-    cal: { fontSize: 14, fontWeight: '700', color: colors.accent, marginRight: 12 },
-    removeBtn: { padding: 4 },
-  });
+const FoodEntryRow = React.memo(function FoodEntryRow({
+  entry,
+  mealId,
+  onRemove,
+  colors,
+}: FoodEntryRowProps) {
+  const s = useMemo(
+    () =>
+      StyleSheet.create({
+        row: {
+          flexDirection: 'row',
+          alignItems: 'center',
+          paddingVertical: 10,
+          paddingHorizontal: 14,
+          borderBottomWidth: 1,
+          borderBottomColor: colors.border,
+        },
+        info: { flex: 1 },
+        name: { fontSize: 14, fontWeight: '600', color: colors.foreground },
+        macros: { fontSize: 12, color: colors.muted, marginTop: 2 },
+        qty: { fontSize: 13, color: colors.muted, marginRight: 12 },
+        cal: { fontSize: 14, fontWeight: '700', color: colors.accent, marginRight: 12 },
+        removeBtn: { padding: 4 },
+      }),
+    [colors]
+  );
 
   return (
     <View style={s.row}>
@@ -52,25 +62,24 @@ function FoodEntryRow({ entry, onRemove, colors }: FoodEntryRowProps) {
       <Text style={s.cal}>{Math.round(entry.macros.calories)} kcal</Text>
       <Pressable
         style={({ pressed }) => [s.removeBtn, pressed && { opacity: 0.5 }]}
-        onPress={onRemove}
+        onPress={() => onRemove(mealId, entry.id)}
       >
         <IconSymbol name="xmark.circle.fill" size={20} color={colors.error} />
       </Pressable>
     </View>
   );
-}
+});
 
 interface MealSectionCardProps {
   meal: MealSection;
   onAddFood: (mealId: string) => void;
   onRemoveEntry: (mealId: string, entryId: string) => void;
-  onRename: (mealId: string) => void;
+  onRename: (meal: MealSection) => void;
   onRemove: (mealId: string) => void;
   colors: ReturnType<typeof useColors>;
-  router?: any;
 }
 
-function MealSectionCard({
+const MealSectionCard = React.memo(function MealSectionCard({
   meal,
   onAddFood,
   onRemoveEntry,
@@ -78,62 +87,65 @@ function MealSectionCard({
   onRemove,
   colors,
 }: MealSectionCardProps) {
-  const router = useRouter();
   const [expanded, setExpanded] = useState(true);
-  const mealMacros = sumMacros(meal.entries);
+  const mealMacros = useMemo(() => sumMacros(meal.entries), [meal.entries]);
 
-  const s = StyleSheet.create({
-    card: {
-      backgroundColor: colors.surface,
-      borderRadius: 14,
-      marginBottom: 12,
-      overflow: 'hidden',
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      padding: 14,
-    },
-    headerLeft: { flex: 1 },
-    mealName: {
-      fontSize: 16,
-      fontWeight: '700',
-      color: colors.foreground,
-    },
-    mealTotal: {
-      fontSize: 12,
-      color: colors.muted,
-      marginTop: 2,
-    },
-    headerActions: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-    },
-    actionBtn: { padding: 6 },
-    addBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      backgroundColor: colors.primary + '22',
-      borderRadius: 8,
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-    },
-    addBtnText: {
-      fontSize: 13,
-      fontWeight: '600',
-      color: colors.primary,
-    },
-    emptyRow: {
-      padding: 16,
-      alignItems: 'center',
-    },
-    emptyText: {
-      fontSize: 13,
-      color: colors.muted,
-    },
-  });
+  const s = useMemo(
+    () =>
+      StyleSheet.create({
+        card: {
+          backgroundColor: colors.surface,
+          borderRadius: 14,
+          marginBottom: 12,
+          overflow: 'hidden',
+        },
+        header: {
+          flexDirection: 'row',
+          alignItems: 'center',
+          padding: 14,
+        },
+        headerLeft: { flex: 1 },
+        mealName: {
+          fontSize: 16,
+          fontWeight: '700',
+          color: colors.foreground,
+        },
+        mealTotal: {
+          fontSize: 12,
+          color: colors.muted,
+          marginTop: 2,
+        },
+        headerActions: {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 8,
+        },
+        actionBtn: { padding: 6 },
+        addBtn: {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 4,
+          backgroundColor: colors.primary + '22',
+          borderRadius: 8,
+          paddingHorizontal: 10,
+          paddingVertical: 6,
+        },
+        addBtnText: {
+          fontSize: 13,
+          fontWeight: '600',
+          color: colors.primary,
+        },
+        emptyRow: {
+          padding: 16,
+          alignItems: 'center',
+        },
+        emptyText: {
+          fontSize: 13,
+          color: colors.muted,
+        },
+      }),
+    [colors]
+  );
 
   return (
     <View style={s.card}>
@@ -150,7 +162,7 @@ function MealSectionCard({
         <View style={s.headerActions}>
           <Pressable
             style={({ pressed }) => [s.actionBtn, pressed && { opacity: 0.5 }]}
-            onPress={() => onRename(meal.id)}
+            onPress={() => onRename(meal)}
           >
             <IconSymbol name="pencil" size={18} color={colors.muted} />
           </Pressable>
@@ -179,7 +191,8 @@ function MealSectionCard({
               <FoodEntryRow
                 key={entry.id}
                 entry={entry}
-                onRemove={() => onRemoveEntry(meal.id, entry.id)}
+                mealId={meal.id}
+                onRemove={onRemoveEntry}
                 colors={colors}
               />
             ))
@@ -192,19 +205,12 @@ function MealSectionCard({
               <IconSymbol name="plus" size={16} color={colors.primary} />
               <Text style={s.addBtnText}>Adicionar alimento</Text>
             </Pressable>
-            <Pressable
-              style={({ pressed }) => [s.addBtn, { backgroundColor: colors.surface2 }, pressed && { opacity: 0.7 }]}
-              onPress={() => (router.push(`/text-input?mealId=${meal.id}`) as any)}
-            >
-              <IconSymbol name="doc.text" size={16} color={colors.primary} />
-              <Text style={[s.addBtnText, { color: colors.primary }]}>Por texto</Text>
-            </Pressable>
           </View>
         </>
       )}
     </View>
   );
-}
+});
 
 export default function MealsScreen() {
   const colors = useColors();
@@ -328,10 +334,9 @@ export default function MealsScreen() {
     setShowAddSection(false);
   };
 
-  const handleRename = (mealId: string) => {
-    const meal = today.meals.find((m) => m.id === mealId);
-    if (meal) setRenameModal({ id: mealId, name: meal.name });
-  };
+  const handleRename = useCallback((meal: MealSection) => {
+    setRenameModal({ id: meal.id, name: meal.name });
+  }, []);
 
   const handleConfirmRename = () => {
     if (!renameModal || !renameModal.name.trim()) return;
@@ -339,16 +344,26 @@ export default function MealsScreen() {
     setRenameModal(null);
   };
 
-  const handleRemoveMeal = (mealId: string) => {
-    Alert.alert(
-      'Remover refeição',
-      'Deseja remover esta seção e todos os alimentos nela?',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        { text: 'Remover', style: 'destructive', onPress: () => removeMealSection(mealId) },
-      ]
-    );
-  };
+  const handleRemoveMeal = useCallback(
+    (mealId: string) => {
+      Alert.alert(
+        'Remover refeição',
+        'Deseja remover esta seção e todos os alimentos nela?',
+        [
+          { text: 'Cancelar', style: 'cancel' },
+          { text: 'Remover', style: 'destructive', onPress: () => removeMealSection(mealId) },
+        ]
+      );
+    },
+    [removeMealSection]
+  );
+
+  const handleAddFood = useCallback(
+    (mealId: string) => {
+      router.push(`/food-search?mealId=${mealId}` as any);
+    },
+    [router]
+  );
 
   const handleCopyPrevious = () => {
     if (state.history.length === 0) {
@@ -377,10 +392,17 @@ export default function MealsScreen() {
             </View>
             <View style={styles.headerActions}>
               <Pressable
-                style={({ pressed }) => [styles.headerBtn, pressed && { opacity: 0.6 }]}
+                style={({ pressed }) => [
+                  styles.headerBtn,
+                  { flexDirection: 'row', alignItems: 'center' },
+                  pressed && { opacity: 0.6 },
+                ]}
                 onPress={handleCopyPrevious}
               >
                 <IconSymbol name="doc.on.doc" size={20} color={colors.muted} />
+                <Text style={{ fontSize: 12, color: colors.muted, marginLeft: 6 }}>
+                  Copiar dia anterior
+                </Text>
               </Pressable>
               <Pressable
                 style={({ pressed }) => [styles.headerBtn, pressed && { opacity: 0.6 }]}
@@ -437,7 +459,7 @@ export default function MealsScreen() {
             <MealSectionCard
               key={meal.id}
               meal={meal}
-              onAddFood={(mealId) => router.push(`/food-search?mealId=${mealId}` as any)}
+              onAddFood={handleAddFood}
               onRemoveEntry={removeFoodEntry}
               onRename={handleRename}
               onRemove={handleRemoveMeal}

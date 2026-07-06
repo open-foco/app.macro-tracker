@@ -47,6 +47,8 @@ const MAPPING = {
   "clock.fill": "access-time-filled",
   "flame.fill": "local-fire-department",
   "bolt.fill": "bolt",
+  "mic.fill": "mic",
+  "mic.slash.fill": "mic-off",
   "leaf.fill": "eco",
   "drop.fill": "water-drop",
   "doc.text": "description",
