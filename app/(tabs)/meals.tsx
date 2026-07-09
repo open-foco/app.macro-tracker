@@ -222,7 +222,7 @@ export default function MealsScreen() {
   const [newSectionName, setNewSectionName] = useState('');
   const [renameModal, setRenameModal] = useState<{ id: string; name: string } | null>(null);
 
-  const styles = StyleSheet.create({
+  const styles = useMemo(() => StyleSheet.create({
     container: { paddingHorizontal: 16, paddingBottom: 32 },
     header: {
       flexDirection: 'row',
@@ -323,7 +323,7 @@ export default function MealsScreen() {
       alignItems: 'center',
     },
     modalBtnText: { fontSize: 16, fontWeight: '700', color: '#0D0D0D' },
-  });
+  }), [colors]);
 
   const totalMacros = today.totalMacros;
 

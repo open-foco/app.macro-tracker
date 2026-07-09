@@ -66,26 +66,6 @@ function parseOFFProduct(p: OFFProduct): Food | null {
   };
 }
 
-/**
- * Search foods from Open Food Facts + manual foods
- * Manual foods are prioritized and marked with a tag
- */
-export async function searchFoodsWithManual(
-  query: string,
-  manualFoods: Food[],
-  page = 1
-): Promise<Food[]> {
-  if (!query.trim()) return [];
-
-  const queryLower = query.toLowerCase();
-  const manualResults = manualFoods
-    .filter((f) => f.name.toLowerCase().includes(queryLower))
-    .slice(0, 5);
-
-  const offResults = await searchFoods(query, page);
-  return [...manualResults, ...offResults].slice(0, 12);
-}
-
 // ─── Request throttling ──────────────────────────────────────────────────────
 // OFF rate-limits bursts of concurrent requests (returns HTTP 503). Serialize
 // all search requests with a small gap between them instead of firing them

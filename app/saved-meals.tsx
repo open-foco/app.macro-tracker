@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -14,7 +14,7 @@ import { useRouter } from 'expo-router';
 import { ScreenContainer } from '@/components/screen-container';
 import { useMacro } from '@/lib/macro-context';
 import { useColors } from '@/hooks/use-colors';
-import { SavedMeal, sumMacros, FoodEntry } from '@/lib/types';
+import { SavedMeal, FoodEntry } from '@/lib/types';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 
 export default function SavedMealsScreen() {
@@ -28,7 +28,7 @@ export default function SavedMealsScreen() {
   const [newMealName, setNewMealName] = useState('');
   const [selectedEntries, setSelectedEntries] = useState<string[]>([]);
 
-  const styles = StyleSheet.create({
+  const styles = useMemo(() => StyleSheet.create({
     container: { flex: 1, paddingHorizontal: 16 },
     header: { flexDirection: 'row', alignItems: 'center', paddingTop: 8, paddingBottom: 16, gap: 10 },
     backBtn: { padding: 8 },
@@ -130,7 +130,7 @@ export default function SavedMealsScreen() {
     cancelBtn: { borderRadius: 12, padding: 12, alignItems: 'center', marginTop: 8 },
     cancelBtnText: { fontSize: 15, color: colors.muted },
     sectionLabel: { fontSize: 13, fontWeight: '600', color: colors.muted, marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 },
-  });
+  }), [colors]);
 
   const allEntries: Array<{ entry: FoodEntry; mealName: string }> = state.today.meals.flatMap((m) =>
     m.entries.map((e) => ({ entry: e, mealName: m.name }))

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -29,7 +29,7 @@ export default function MoreScreen() {
     String(Math.round(state.settings.adherenceMargin * 100))
   );
 
-  const styles = StyleSheet.create({
+  const styles = useMemo(() => StyleSheet.create({
     container: {
       flex: 1,
       paddingHorizontal: 20,
@@ -138,7 +138,7 @@ export default function MoreScreen() {
       marginTop: 8,
       marginBottom: 32,
     },
-  });
+  }), [colors]);
 
   const handleSaveGoals = () => {
     const goals: Goals = {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,6 @@ import { useRouter } from 'expo-router';
 import { ScreenContainer } from '@/components/screen-container';
 import { useColors } from '@/hooks/use-colors';
 import { useMacro } from '@/lib/macro-context';
-import { IconSymbol } from '@/components/ui/icon-symbol';
 
 interface NotificationSettings {
   enabled: boolean;
@@ -59,7 +58,7 @@ export default function NotificationsSettingsScreen() {
     router.back();
   };
 
-  const styles = StyleSheet.create({
+  const styles = useMemo(() => StyleSheet.create({
     container: { flex: 1, paddingHorizontal: 16 },
     header: { paddingTop: 12, paddingBottom: 16 },
     title: { fontSize: 24, fontWeight: '700', color: colors.foreground },
@@ -113,7 +112,7 @@ export default function NotificationsSettingsScreen() {
       borderLeftColor: colors.primary,
     },
     infoText: { fontSize: 12, color: colors.muted, lineHeight: 18 },
-  });
+  }), [colors]);
 
   return (
     <ScreenContainer className="bg-background">

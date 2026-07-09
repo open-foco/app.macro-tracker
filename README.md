@@ -56,7 +56,6 @@ Aplicativo móvel de controle de macronutrientes com design dark mode minimalist
 - 📋 **Refeições Salvas** — Templates de refeições para adicionar com um clique
 - 📝 **Registro por Texto** — Adicione múltiplos alimentos de uma vez (`"50g aveia 10g whey"`)
 - 🔔 **Notificações** — Lembretes configuráveis para manhã, tarde e noite
-- ↩️ **Desfazer Remoção** — Restaure os últimos 5 alimentos removidos
 - 📦 **Leitor de Código de Barras** — Busque alimentos pelo código de barras
 
 ---
@@ -70,10 +69,7 @@ Aplicativo móvel de controle de macronutrientes com design dark mode minimalist
 | [Expo Router](https://expo.github.io/router/) | Navegação baseada em arquivos |
 | [NativeWind](https://www.nativewind.dev/) | Estilização com Tailwind CSS |
 | [React Native SVG](https://github.com/software-mansion/react-native-svg) | Gráficos e anel de calorias |
-| [AsyncStorage](https://react-native-async-storage.github.io/async-storage/) | Persistência local de dados |
-| [TanStack Query](https://tanstack.com/query) | Cache e gerenciamento de estado do servidor |
-| [tRPC](https://trpc.io/) | API type-safe client-server |
-| [Drizzle ORM](https://orm.drizzle.team/) | ORM e migrações de banco |
+| [AsyncStorage](https://react-native-async-storage.github.io/async-storage/) | Persistência local de dados (única fonte de verdade, sem backend) |
 | [Zod](https://zod.dev/) | Validação de schemas |
 | [Vitest](https://vitest.dev/) | Testes unitários |
 
@@ -98,21 +94,11 @@ cd react-native.macro-tracker
 pnpm install
 ```
 
-### Variáveis de ambiente
-
-```bash
-cp .env.example .env
-# Configure as variáveis necessárias
-```
-
 ### Rodando o projeto
 
 ```bash
-# Inicia o servidor + Metro bundler
+# Inicia o Metro bundler
 pnpm dev
-
-# Apenas o Metro (sem servidor)
-pnpm dev:metro
 
 # Android
 pnpm android
@@ -133,9 +119,9 @@ pnpm test
 ```
 
 O projeto conta com testes unitários para:
-- **text-parser** — Parsing de texto para registro de múltiplos alimentos (14 testes)
-- **macro-calculations** — Cálculos de macronutrientes (11 testes)
-- **undo stack** — Lógica de desfazer remoção de alimentos
+- **text-parser** — Parsing de texto para registro de múltiplos alimentos
+- **macro-calculations** — Cálculos de macronutrientes
+- **taco-foods** — Busca na tabela TACO local
 
 ---
 
@@ -145,15 +131,19 @@ O projeto conta com testes unitários para:
 ├── app/                    # Telas (Expo Router)
 │   ├── (tabs)/             # Abas principais
 │   │   ├── index.tsx       # Dashboard (Home)
-│   │   ├── refeicoes.tsx   # Refeições
-│   │   ├── historico.tsx   # Histórico / Calendário
-│   │   └── mais.tsx        # Configurações e mais
+│   │   ├── meals.tsx       # Refeições
+│   │   ├── history.tsx     # Histórico / Calendário
+│   │   ├── stats.tsx       # Estatísticas
+│   │   └── more.tsx        # Metas e configurações
+│   ├── food-search.tsx     # Busca/adição de alimento (texto, voz, manual)
 │   └── _layout.tsx
 ├── assets/
 │   └── screenshots/        # ← Coloque as screenshots aqui
 ├── components/             # Componentes reutilizáveis
-├── context/                # MacroContext (estado global)
-├── server/                 # Backend tRPC + Express
+├── lib/
+│   ├── macro-context.tsx   # Estado global (Context API + AsyncStorage)
+│   ├── food-api.ts         # Busca de alimento (TACO local + Open Food Facts)
+│   └── types.ts            # Tipos centrais
 ├── scripts/                # Scripts utilitários
 └── package.json
 ```
@@ -178,10 +168,11 @@ O projeto conta com testes unitários para:
 
 ```
 Tab Bar
-├── 🏠 Home       — Dashboard com progresso do dia
-├── 🍽️ Refeições  — Registro de alimentos por refeição
-├── 📅 Histórico  — Calendário e lista de dias anteriores
-└── ⚙️  Mais       — Metas, Favoritos, Refeições Salvas, Configurações
+├── 🏠 Home         — Dashboard com progresso do dia
+├── 🍽️ Refeições    — Registro de alimentos por refeição
+├── 📅 Histórico    — Calendário e lista de dias anteriores
+├── 📈 Estatísticas — Gráficos de evolução dos últimos 7 dias
+└── ⚙️  Mais         — Metas, Favoritos, Refeições Salvas, Configurações
 ```
 
 ## 📄 Licença

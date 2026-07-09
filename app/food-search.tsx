@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -46,7 +46,7 @@ function FoodResultCard({
   onToggleFavorite,
   colors,
 }: FoodResultCardProps) {
-  const s = StyleSheet.create({
+  const s = useMemo(() => StyleSheet.create({
     card: {
       backgroundColor: colors.surface,
       borderRadius: 12,
@@ -68,7 +68,7 @@ function FoodResultCard({
     },
     calText: { fontSize: 13, fontWeight: '700', color: colors.accent },
     favBtn: { padding: 6 },
-  });
+  }), [colors]);
 
   return (
     <Pressable
@@ -135,7 +135,7 @@ export default function FoodSearchScreen() {
     fetch(`${OFF_BASE}/cgi/search.pl`, { method: 'HEAD' }).catch(() => {});
   }, []);
 
-  const styles = StyleSheet.create({
+  const styles = useMemo(() => StyleSheet.create({
     container: { flex: 1 },
     header: {
       flexDirection: 'row',
@@ -314,7 +314,7 @@ export default function FoodSearchScreen() {
       marginTop: 4,
       marginBottom: 4,
     },
-  });
+  }), [colors]);
 
   const handleSearch = useCallback((text: string) => {
     setQuery(text);

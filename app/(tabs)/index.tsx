@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   View,
   Text,
@@ -29,7 +29,7 @@ export default function DashboardScreen() {
 
   const mealsWithFood = today.meals.filter((m) => m.entries.length > 0);
 
-  const styles = StyleSheet.create({
+  const styles = useMemo(() => StyleSheet.create({
     header: {
       flexDirection: 'row',
       justifyContent: 'space-between',
@@ -159,7 +159,7 @@ export default function DashboardScreen() {
       marginTop: 8,
       textAlign: 'center',
     },
-  });
+  }), [colors]);
 
   return (
     <ScreenContainer>

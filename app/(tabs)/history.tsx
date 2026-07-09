@@ -5,14 +5,13 @@ import {
   ScrollView,
   StyleSheet,
   Pressable,
-  FlatList,
   Modal,
   Alert,
 } from 'react-native';
 import { ScreenContainer } from '@/components/screen-container';
 import { useMacro } from '@/lib/macro-context';
 import { useColors } from '@/hooks/use-colors';
-import { DayLog, formatDate, formatDateShort, getTodayDate, sumMacros } from '@/lib/types';
+import { DayLog, formatDate, formatDateShort, getTodayDate } from '@/lib/types';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 
 // ============================================================
@@ -20,7 +19,7 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 // ============================================================
 function CalendarView() {
   const colors = useColors();
-  const { getAdherenceForDate, state, markDayManual } = useMacro();
+  const { getAdherenceForDate, markDayManual } = useMacro();
   const today = getTodayDate();
 
   const [viewDate, setViewDate] = useState(() => {
@@ -70,7 +69,7 @@ function CalendarView() {
     );
   };
 
-  const s = StyleSheet.create({
+  const s = useMemo(() => StyleSheet.create({
     container: {
       backgroundColor: colors.surface,
       borderRadius: 16,
@@ -108,7 +107,7 @@ function CalendarView() {
     legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     legendDot: { width: 10, height: 10, borderRadius: 5 },
     legendText: { fontSize: 12, color: colors.muted },
-  });
+  }), [colors]);
 
   const prevMonth = () => {
     setViewDate((prev) => {
@@ -209,9 +208,7 @@ interface DayDetailModalProps {
 }
 
 function DayDetailModal({ dayLog, onClose, colors }: DayDetailModalProps) {
-  if (!dayLog) return null;
-
-  const s = StyleSheet.create({
+  const s = useMemo(() => StyleSheet.create({
     overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
     content: {
       backgroundColor: colors.surface,
@@ -232,7 +229,9 @@ function DayDetailModal({ dayLog, onClose, colors }: DayDetailModalProps) {
     entryName: { fontSize: 14, color: colors.foreground, flex: 1 },
     entryQty: { fontSize: 13, color: colors.muted, marginRight: 8 },
     entryCal: { fontSize: 13, fontWeight: '600', color: colors.accent },
-  });
+  }), [colors]);
+
+  if (!dayLog) return null;
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
@@ -289,7 +288,7 @@ export default function HistoryScreen() {
   const [activeTab, setActiveTab] = useState<'list' | 'calendar'>('calendar');
   const [selectedDay, setSelectedDay] = useState<DayLog | null>(null);
 
-  const styles = StyleSheet.create({
+  const styles = useMemo(() => StyleSheet.create({
     container: { paddingHorizontal: 16, paddingBottom: 32 },
     header: { paddingTop: 8, paddingBottom: 16 },
     title: { fontSize: 28, fontWeight: '700', color: colors.foreground },
@@ -314,7 +313,7 @@ export default function HistoryScreen() {
     dayCalUnit: { fontSize: 12, color: colors.muted },
     emptyContainer: { alignItems: 'center', paddingTop: 40 },
     emptyText: { fontSize: 15, color: colors.muted, marginTop: 12 },
-  });
+  }), [colors]);
 
   const getStatusDotColor = (status: string) => {
     switch (status) {

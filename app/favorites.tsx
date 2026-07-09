@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -29,7 +29,7 @@ export default function FavoritesScreen() {
   const [targetMealId, setTargetMealId] = useState<string | null>(null);
   const [showMealPicker, setShowMealPicker] = useState(false);
 
-  const styles = StyleSheet.create({
+  const styles = useMemo(() => StyleSheet.create({
     container: { flex: 1, paddingHorizontal: 16 },
     header: { flexDirection: 'row', alignItems: 'center', paddingTop: 8, paddingBottom: 16, gap: 10 },
     backBtn: { padding: 8 },
@@ -134,7 +134,7 @@ export default function FavoritesScreen() {
     },
     mealItemText: { fontSize: 16, color: colors.foreground, flex: 1 },
     mealItemCount: { fontSize: 13, color: colors.muted },
-  });
+  }), [colors]);
 
   const handleAddToMeal = (food: Food) => {
     setSelectedFood(food);

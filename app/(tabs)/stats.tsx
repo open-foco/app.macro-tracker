@@ -134,7 +134,7 @@ export default function StatsScreen() {
   const avgCalories = last7Days.length > 0 ? Math.round(last7Days.reduce((s, d) => s + d.calories, 0) / last7Days.length) : 0;
   const avgProtein = last7Days.length > 0 ? Math.round(last7Days.reduce((s, d) => s + d.protein, 0) / last7Days.length * 10) / 10 : 0;
 
-  const styles = StyleSheet.create({
+  const styles = useMemo(() => StyleSheet.create({
     container: { flex: 1, paddingHorizontal: 16 },
     header: { paddingTop: 12, paddingBottom: 16 },
     title: { fontSize: 24, fontWeight: '700', color: colors.foreground },
@@ -154,7 +154,7 @@ export default function StatsScreen() {
     statValue: { fontSize: 18, fontWeight: '700', color: colors.primary },
     chartContainer: { marginBottom: 16 },
     chartLabel: { fontSize: 12, color: colors.muted, marginBottom: 8 },
-  });
+  }), [colors]);
 
   return (
     <ScreenContainer className="bg-background">

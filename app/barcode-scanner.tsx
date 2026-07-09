@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -23,7 +23,6 @@ export default function BarcodeScannerScreen() {
   const { mealId } = useLocalSearchParams<{ mealId: string }>();
   const { addFoodEntry } = useMacro();
 
-  const [isScanning, setIsScanning] = useState(false);
   const [scannedBarcode, setScannedBarcode] = useState('');
   const [foundFood, setFoundFood] = useState<Food | null>(null);
   const [quantity, setQuantity] = useState('100');
@@ -54,7 +53,7 @@ export default function BarcodeScannerScreen() {
         Alert.alert('Não encontrado', 'Código de barras não encontrado na base de dados');
         setFoundFood(null);
       }
-    } catch (error) {
+    } catch {
       Alert.alert('Erro', 'Falha ao buscar o alimento');
     } finally {
       setIsSearching(false);
@@ -70,7 +69,7 @@ export default function BarcodeScannerScreen() {
     router.back();
   };
 
-  const styles = StyleSheet.create({
+  const styles = useMemo(() => StyleSheet.create({
     container: { flex: 1, paddingHorizontal: 16 },
     header: { paddingTop: 12, paddingBottom: 16 },
     title: { fontSize: 24, fontWeight: '700', color: colors.foreground },
@@ -141,7 +140,7 @@ export default function BarcodeScannerScreen() {
       alignItems: 'center',
     },
     addBtnText: { color: colors.background, fontWeight: '600', fontSize: 16 },
-  });
+  }), [colors]);
 
   return (
     <ScreenContainer className="bg-background">
